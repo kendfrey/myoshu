@@ -1,0 +1,30 @@
+{
+	"lineWidth": 120,
+	"indentWidth": 4,
+	"useTabs": true,
+	"newLineKind": "auto",
+	"typescript": {
+		"useBraces": "preferNone",
+		"bracePosition": "nextLine",
+		"singleBodyPosition": "nextLine",
+		"nextControlFlowPosition": "nextLine",
+		"arrowFunction.useParentheses": "preferNone"
+	},
+	"json": {
+	},
+	"malva": {
+		"declarationOrder": "smacss"
+	},
+	"markup": {
+	},
+	"excludes": [
+		"**/node_modules",
+		"**/*-lock.json"
+	],
+	"plugins": [
+		"npm:@dprint/typescript@0.101.0",
+		"npm:@dprint/json@0.26.0",
+		"npm:dprint-plugin-malva@0.16.1",
+		"npm:dprint-plugin-markup@0.28.0"
+	]
+}
