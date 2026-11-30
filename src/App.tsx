@@ -2,7 +2,8 @@ import Board from "@sabaki/go-board";
 import GameTree, { NodeObject } from "@sabaki/immutable-gametree";
 import { parse, parseCompressedVertices, parseVertex } from "@sabaki/sgf";
 import { BoardContents, Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import GameTreeBrowser from "./GameTreeBrowser";
 import "./App.css";
 
 const EMPTY = 0;
@@ -16,7 +17,7 @@ interface BoardState
 	lastMove?: [Coord, string];
 }
 
-function App()
+export default function App()
 {
 	const [gameTree, setGameTree] = useState(new GameTree());
 	const [currents, setCurrents] = useState<Record<number, number>>({});
@@ -167,6 +168,20 @@ function App()
 		});
 	}
 
+	const setCurrentNodeWithCurrents = useCallback((nodeId: number) =>
+	{
+		setCurrentNode(nodeId);
+		setCurrents(currents =>
+		{
+			const newCurrents = { ...currents };
+			const nodes = [...gameTree.listNodesVertically(nodeId, -1, currents)]
+				.map(node => node.id);
+			for (let i = 0; i < nodes.length - 1; i++)
+				newCurrents[nodes[i + 1]] = nodes[i];
+			return newCurrents;
+		});
+	}, [gameTree, setCurrentNode, setCurrents]);
+
 	return (
 		<main
 			style={{ display: "flex", alignItems: "stretch", height: "100vh" }}
@@ -178,8 +193,24 @@ function App()
 				onMouseLeave={() => setCursor(undefined)}
 				onWheel={e => navigate(Math.sign(e.deltaY))}
 			></canvas>
-			<div style={{ flex: "1 0 10rem" }}>
-				Hello, World!
+			<div
+				style={{
+					flex: "1 0",
+					minWidth: "10rem",
+					display: "grid",
+					gridTemplateAreas: `"subboard game-tree"`,
+					gridTemplateColumns: "1fr fit-content(16rem)",
+				}}
+			>
+				<div style={{ gridArea: "subboard" }}>Hello, World!</div>
+				<div style={{ gridArea: "game-tree", overflowX: "auto", overflowY: "scroll" }}>
+					<GameTreeBrowser
+						gameTree={gameTree}
+						currents={currents}
+						currentNode={currentNode}
+						setCurrentNode={setCurrentNodeWithCurrents}
+					/>
+				</div>
 			</div>
 		</main>
 	);
@@ -208,5 +239,3 @@ function doSetup(board: Board, node: NodeObject): number | undefined
 	else
 		return undefined;
 }
-
-export default App;

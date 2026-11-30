@@ -1,3 +1,9 @@
+:root {
+	background-color: light-dark(#ffffff, #1f1f1f);
+	color: light-dark(#000000, #dfdfdf);
+	color-scheme: light dark;
+}
+
 body {
 	margin: 0;
 }

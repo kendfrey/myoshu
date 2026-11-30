@@ -1,0 +1,61 @@
+.game-tree-browser {
+	display: inline-grid;
+	padding: 0.5rem;
+
+	& .dimmed {
+		display: grid;
+		grid-template-rows: subgrid;
+		grid-template-columns: subgrid;
+		grid-row: 1 / -1;
+		grid-column: 1 / -1;
+		opacity: 0.5;
+	}
+
+	& .node {
+		padding: 0.125rem;
+
+		:not(.dimmed) & {
+			z-index: 1;
+		}
+
+		&:hover:not(:active), &.current {
+			padding: 0;
+		}
+
+		& > div {
+			width: 100%;
+			height: 100%;
+			border-radius: 50%;
+			background-color: currentColor;
+
+			.te & {
+				background-color: light-dark(oklch(0.6 0.2 260), oklch(0.8 0.2 260));
+			}
+			.it & {
+				background-color: light-dark(oklch(0.6 0.2 200), oklch(0.8 0.2 200));
+			}
+			.ok & {
+				background-color: light-dark(oklch(0.6 0.2 140), oklch(0.8 0.2 140));
+			}
+			.do & {
+				background-color: light-dark(oklch(0.6 0.2 80), oklch(0.8 0.2 80));
+			}
+			.bm & {
+				background-color: light-dark(oklch(0.6 0.2 20), oklch(0.8 0.2 20));
+			}
+		}
+	}
+
+	& .line {
+		margin: 0.4375rem;
+		border-width: 0.125rem;
+		border-style: solid solid none none;
+		border-top-right-radius: 0.625rem;
+		border-color: currentColor;
+		pointer-events: none;
+
+		:not(.dimmed) & {
+			z-index: 1;
+		}
+	}
+}
