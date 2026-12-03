@@ -3,11 +3,11 @@ import { useEffect, useMemo } from "react";
 import "./GameTreeBrowser.css";
 
 export default function GameTreeBrowser(
-	{ gameTree, currents, currentNode, setCurrentNode }: {
+	{ gameTree, currents, currentNodeId, setCurrentNodeId }: {
 		gameTree: GameTree;
 		currents: Record<number, number>;
-		currentNode: number;
-		setCurrentNode: (node: number) => void;
+		currentNodeId: number;
+		setCurrentNodeId: (node: number) => void;
 	},
 )
 {
@@ -38,7 +38,7 @@ export default function GameTreeBrowser(
 
 			let className = "node";
 
-			if (node.id === currentNode)
+			if (node.id === currentNodeId)
 				className += " current";
 
 			if ("TE" in node.data)
@@ -57,7 +57,7 @@ export default function GameTreeBrowser(
 					key={node.id}
 					className={className}
 					style={{ gridRow: level + 1, gridColumn: indent + 1 }}
-					onClick={() => setCurrentNode(node.id)}
+					onClick={() => setCurrentNodeId(node.id)}
 				>
 					<div></div>
 				</div>,
@@ -77,12 +77,12 @@ export default function GameTreeBrowser(
 				);
 			}
 		}
-	}, [gameTree, currents, currentNode, setCurrentNode]);
+	}, [gameTree, currents, currentNodeId, setCurrentNodeId]);
 
 	useEffect(() =>
 	{
 		document.querySelector(`.node.current`)?.scrollIntoView({ block: "center", inline: "nearest" });
-	}, [currentNode]);
+	}, [currentNodeId]);
 
 	return (
 		<div
