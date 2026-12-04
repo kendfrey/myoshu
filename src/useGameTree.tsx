@@ -120,6 +120,17 @@ export function useGameTree()
 		else if (node.data.W?.[0])
 			contents.lastMove = parseVertex(node.data.W[0]);
 
+		if ("TE" in node.data)
+			contents.lastMoveType = "brilliant";
+		else if ("IT" in node.data)
+			contents.lastMoveType = "excellent";
+		else if ("OK" in node.data)
+			contents.lastMoveType = "good";
+		else if ("DO" in node.data)
+			contents.lastMoveType = "mistake";
+		else if ("BM" in node.data)
+			contents.lastMoveType = "blunder";
+
 		const nextNode = state.gameTree.navigate(state.currentNodeId, 1, state.currents);
 		if (nextNode !== null)
 		{
