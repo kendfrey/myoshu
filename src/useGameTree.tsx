@@ -31,7 +31,7 @@ interface LoadAction
 interface NavigateAction
 {
 	type: "navigate";
-	direction: 1 | -1 | 0;
+	steps: number;
 }
 
 interface GoToNodeAction
@@ -74,13 +74,39 @@ export function useGameTree()
 		boardStateCache.clear();
 		dispatch({ type: "load", gameTree: new GameTree({ root: roots[0], getId, merger }) });
 	}, [boardStateCache]);
-	const navigate = useCallback((direction: 1 | -1 | 0) => dispatch({ type: "navigate", direction }), []);
 	const goToNode = useCallback((nodeId: number) => dispatch({ type: "goToNode", nodeId }), []);
 	const makeMove = useCallback(
 		(coord: Coord) => dispatch({ type: "makeMove", coord, boardStateCache }),
 		[boardStateCache],
 	);
-	const deleteCurrentNode = useCallback(() =>
+
+	const goToStart = useCallback(() => dispatch({ type: "goToNode", nodeId: state.gameTree.root.id }), [
+		state.gameTree.root.id,
+	]);
+	const goToPreviousMove = useCallback(() => dispatch({ type: "navigate", steps: -1 }), []);
+	const goToNextMove = useCallback(() => dispatch({ type: "navigate", steps: 1 }), []);
+	const goToEnd = useCallback(() => dispatch({ type: "navigate", steps: Infinity }), []);
+
+	const [previousBranchNodeId, nextBranchNodeId] = useMemo(() =>
+	{
+		const section = [...state.gameTree.getSection(state.gameTree.getLevel(state.currentNodeId)!)];
+		const index = section.findIndex(node => node.id === state.currentNodeId);
+		const previousBranchNodeId = index > 0 ? section[index - 1].id : undefined;
+		const nextBranchNodeId = index < section.length - 1 ? section[index + 1].id : undefined;
+		return [previousBranchNodeId, nextBranchNodeId];
+	}, [state.gameTree, state.currentNodeId]);
+	const goToPreviousBranch = useCallback(() =>
+	{
+		if (previousBranchNodeId !== undefined)
+			dispatch({ type: "goToNode", nodeId: previousBranchNodeId });
+	}, [previousBranchNodeId]);
+	const goToNextBranch = useCallback(() =>
+	{
+		if (nextBranchNodeId !== undefined)
+			dispatch({ type: "goToNode", nodeId: nextBranchNodeId });
+	}, [nextBranchNodeId]);
+
+	const deleteMove = useCallback(() =>
 	{
 		(async () =>
 		{
@@ -167,16 +193,26 @@ export function useGameTree()
 		return contents;
 	}, [state, boardStateCache, currentBoardContents]);
 
+	const canGoBack = state.gameTree.navigate(state.currentNodeId, -1, state.currents) !== null;
+	const canGoForward = state.gameTree.navigate(state.currentNodeId, 1, state.currents) !== null;
+	const canGoLeft = previousBranchNodeId !== undefined;
+	const canGoRight = nextBranchNodeId !== undefined;
+
 	return {
 		gameTree: state.gameTree,
 		currents: state.currents,
 		currentNodeId: state.currentNodeId,
 		getCurrentBoardContents,
 		loadSgf,
-		navigate,
 		goToNode,
 		makeMove,
-		deleteCurrentNode,
+		goToStart: canGoBack ? goToStart : undefined,
+		goToPreviousMove: canGoBack ? goToPreviousMove : undefined,
+		goToNextMove: canGoForward ? goToNextMove : undefined,
+		goToEnd: canGoForward ? goToEnd : undefined,
+		deleteMove: canGoBack ? deleteMove : undefined,
+		goToPreviousBranch: canGoLeft ? goToPreviousBranch : undefined,
+		goToNextBranch: canGoRight ? goToNextBranch : undefined,
 	};
 }
 
@@ -254,7 +290,7 @@ function reducer(state: State, action: Action): State
 		case "load":
 			return load(action.gameTree);
 		case "navigate":
-			return navigate(state, action.direction);
+			return navigate(state, action.steps);
 		case "goToNode":
 			return goToNode(state, action.nodeId);
 		case "makeMove":
@@ -273,12 +309,18 @@ function load(gameTree: GameTree): State
 	};
 }
 
-function navigate(state: State, direction: 1 | -1 | 0): State
+function navigate(state: State, steps: number): State
 {
-	const nextNode = state.gameTree.navigate(state.currentNodeId, direction, state.currents);
-	if (nextNode === null)
-		return state;
-	return { ...state, currentNodeId: nextNode.id };
+	let nodeId = state.currentNodeId;
+	while (Math.abs(steps) >= 1)
+	{
+		const nextNode = state.gameTree.navigate(nodeId, Math.sign(steps), state.currents);
+		if (nextNode === null)
+			break;
+		steps -= Math.sign(steps);
+		nodeId = nextNode.id;
+	}
+	return { ...state, currentNodeId: nodeId };
 }
 
 function goToNode(state: State, nodeId: number): State

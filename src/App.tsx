@@ -1,8 +1,9 @@
+import "./App.css";
 import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
 import { useEffect, useRef, useState } from "react";
 import GameTreeBrowser from "./GameTreeBrowser";
+import { useCommands } from "./useCommands";
 import { useGameTree } from "./useGameTree";
-import "./App.css";
 
 export default function App()
 {
@@ -12,10 +13,15 @@ export default function App()
 		currentNodeId,
 		getCurrentBoardContents,
 		loadSgf,
-		navigate,
 		goToNode,
 		makeMove,
-		deleteCurrentNode,
+		goToStart,
+		goToPreviousMove,
+		goToNextMove,
+		goToEnd,
+		goToPreviousBranch,
+		goToNextBranch,
+		deleteMove,
 	} = useGameTree();
 
 	const [cursor, setCursor] = useState<Coord>();
@@ -33,22 +39,6 @@ export default function App()
 		return () => window.removeEventListener("paste", onPaste);
 	}, [loadSgf]);
 
-	useEffect(() =>
-	{
-		function onKeyDown(e: KeyboardEvent)
-		{
-			switch (e.key)
-			{
-				case "Backspace":
-					deleteCurrentNode();
-					break;
-			}
-		}
-
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [deleteCurrentNode]);
-
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 
 	useEffect(() =>
@@ -63,6 +53,16 @@ export default function App()
 			return enableAutoRender(canvasRef.current);
 	}, []);
 
+	useCommands({
+		goToStart,
+		goToPreviousMove,
+		goToNextMove,
+		goToEnd,
+		deleteMove,
+		goToPreviousBranch,
+		goToNextBranch,
+	});
+
 	return (
 		<main style={{ display: "flex", alignItems: "stretch", height: "100vh" }}>
 			<canvas
@@ -76,7 +76,13 @@ export default function App()
 					if (coord !== undefined)
 						makeMove(coord);
 				}}
-				onWheel={e => navigate(Math.sign(e.deltaY) as 1 | -1 | 0)}
+				onWheel={e =>
+				{
+					if (e.deltaY > 0)
+						goToNextMove?.();
+					else if (e.deltaY < 0)
+						goToPreviousMove?.();
+				}}
 			></canvas>
 			<div
 				style={{

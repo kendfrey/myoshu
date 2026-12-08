@@ -1,6 +1,6 @@
+import "./GameTreeBrowser.css";
 import { NodeObject } from "@sabaki/immutable-gametree";
 import { useEffect, useMemo } from "react";
-import "./GameTreeBrowser.css";
 
 export default function GameTreeBrowser(
 	{ gameTree, currents, currentNodeId, setCurrentNodeId }: {

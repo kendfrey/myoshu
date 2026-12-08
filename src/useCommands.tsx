@@ -1,0 +1,114 @@
+import { Menu, MenuItem } from "@tauri-apps/api/menu";
+import { useEffect } from "react";
+
+interface Command
+{
+	accelerator: string;
+	menuItem: MenuItem;
+	action?: () => void;
+}
+
+async function cmd(text: string, accelerator: string): Promise<Command>
+{
+	const command: Command = {
+		accelerator,
+		menuItem: await MenuItem.new({
+			text,
+			accelerator,
+			action: () => command.action?.(),
+		}),
+	};
+	return command;
+}
+
+const commands = {
+	goToStart: await cmd("Go To Start", "Home"),
+	goToPreviousMove: await cmd("Go To Previous Move", "ArrowUp"),
+	goToNextMove: await cmd("Go To Next Move", "ArrowDown"),
+	goToEnd: await cmd("Go To End", "End"),
+	goToPreviousBranch: await cmd("Go To Previous Branch", "ArrowLeft"),
+	goToNextBranch: await cmd("Go To Next Branch", "ArrowRight"),
+	deleteMove: await cmd("Delete Move", "Backspace"),
+} as const;
+
+const keyMappings = new Map(Object.values(commands).map(c => [c.accelerator.toLowerCase(), c]));
+
+const menu = await Menu.new({
+	items: [
+		{
+			text: "File",
+			items: [
+				{ text: "New (TODO)" },
+				{ text: "Open... (TODO)", accelerator: "CmdOrCtrl+O" },
+				{ text: "Paste SGF", item: "Paste" },
+				{ item: "Separator" },
+				{ text: "Save (TODO)", accelerator: "CmdOrCtrl+S" },
+				{ text: "Save As... (TODO)", accelerator: "CmdOrCtrl+Shift+S" },
+				{ text: "Copy SGF (TODO)", item: "Copy" },
+			],
+		},
+		{
+			text: "Edit",
+			items: [
+				commands.goToStart.menuItem,
+				commands.goToPreviousMove.menuItem,
+				commands.goToNextMove.menuItem,
+				commands.goToEnd.menuItem,
+				commands.goToPreviousBranch.menuItem,
+				commands.goToNextBranch.menuItem,
+				{ item: "Separator" },
+				{ text: "Pass (TODO)", accelerator: "P" },
+				{ text: "Toggle Player (TODO)" },
+				commands.deleteMove.menuItem,
+				{ item: "Separator" },
+				{ text: "Set Branch As Main (TODO)" },
+				{ text: "Shift Branch Left (TODO)" },
+				{ text: "Shift Branch Right (TODO)" },
+			],
+		},
+	],
+});
+
+await menu.setAsAppMenu();
+
+export function useCommands(handlers: { [key in keyof typeof commands]: (() => void) | undefined })
+{
+	useEffect(() =>
+	{
+		for (const idStr in commands)
+		{
+			const id = idStr as keyof typeof commands;
+			const command = commands[id];
+			const handler = handlers[id];
+			if (handler !== command.action)
+			{
+				command.menuItem.setEnabled(handler !== undefined);
+				command.action = handler;
+			}
+		}
+	}, [handlers]);
+
+	useEffect(() =>
+	{
+		function onKeyDown(e: KeyboardEvent)
+		{
+			let accelerator = e.key;
+			if (e.shiftKey)
+				accelerator = "Shift+" + accelerator;
+			if (e.altKey)
+				accelerator = "Alt+" + accelerator;
+			if (e.ctrlKey || e.metaKey)
+				accelerator = "CmdOrCtrl+" + accelerator;
+
+			const command = keyMappings.get(accelerator.toLowerCase());
+			if (command !== undefined)
+			{
+				command.action?.();
+				e.preventDefault();
+			}
+		}
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+}
