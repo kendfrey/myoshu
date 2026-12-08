@@ -3,12 +3,12 @@ import { useEffect } from "react";
 
 interface Command
 {
-	accelerator: string;
+	accelerator?: string;
 	menuItem: MenuItem;
 	action?: () => void;
 }
 
-async function cmd(text: string, accelerator: string): Promise<Command>
+async function cmd(text: string, accelerator?: string): Promise<Command>
 {
 	const command: Command = {
 		accelerator,
@@ -30,9 +30,14 @@ const commands = {
 	goToPreviousBranch: await cmd("Go To Previous Branch", "ArrowLeft"),
 	goToNextBranch: await cmd("Go To Next Branch", "ArrowRight"),
 	deleteMove: await cmd("Delete Move", "Backspace"),
+	shiftToMain: await cmd("Shift To Main", "CmdOrCtrl+Shift+ArrowLeft"),
+	shiftLeft: await cmd("Shift Left", "CmdOrCtrl+ArrowLeft"),
+	shiftRight: await cmd("Shift Right", "CmdOrCtrl+ArrowRight"),
 } as const;
 
-const keyMappings = new Map(Object.values(commands).map(c => [c.accelerator.toLowerCase(), c]));
+const keyMappings = new Map(
+	Object.values(commands).filter(c => c.accelerator).map(c => [c.accelerator!.toLowerCase(), c]),
+);
 
 const menu = await Menu.new({
 	items: [
@@ -62,9 +67,9 @@ const menu = await Menu.new({
 				{ text: "Toggle Player (TODO)" },
 				commands.deleteMove.menuItem,
 				{ item: "Separator" },
-				{ text: "Set Branch As Main (TODO)" },
-				{ text: "Shift Branch Left (TODO)" },
-				{ text: "Shift Branch Right (TODO)" },
+				commands.shiftToMain.menuItem,
+				commands.shiftLeft.menuItem,
+				commands.shiftRight.menuItem,
 			],
 		},
 	],

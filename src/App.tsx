@@ -22,6 +22,9 @@ export default function App()
 		goToPreviousBranch,
 		goToNextBranch,
 		deleteMove,
+		shiftToMain,
+		shiftLeft,
+		shiftRight,
 	} = useGameTree();
 
 	const [cursor, setCursor] = useState<Coord>();
@@ -58,9 +61,12 @@ export default function App()
 		goToPreviousMove,
 		goToNextMove,
 		goToEnd,
-		deleteMove,
 		goToPreviousBranch,
 		goToNextBranch,
+		deleteMove,
+		shiftToMain,
+		shiftLeft,
+		shiftRight,
 	});
 
 	return (

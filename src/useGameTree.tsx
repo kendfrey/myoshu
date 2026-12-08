@@ -53,7 +53,13 @@ interface DeleteCurrentNodeAction
 	boardStateCache: Map<number, BoardState>;
 }
 
-type Action = LoadAction | NavigateAction | GoToNodeAction | MakeMoveAction | DeleteCurrentNodeAction;
+interface ShiftAction
+{
+	type: "shift";
+	direction: "main" | "left" | "right";
+}
+
+type Action = LoadAction | NavigateAction | GoToNodeAction | MakeMoveAction | DeleteCurrentNodeAction | ShiftAction;
 
 export function useGameTree()
 {
@@ -193,10 +199,37 @@ export function useGameTree()
 		})();
 	}, [state, boardStateCache]);
 
+	const shiftToMain = useCallback(() => dispatch({ type: "shift", direction: "main" }), []);
+	const shiftLeft = useCallback(() => dispatch({ type: "shift", direction: "left" }), []);
+	const shiftRight = useCallback(() => dispatch({ type: "shift", direction: "right" }), []);
+
 	const canGoBack = state.gameTree.navigate(state.currentNodeId, -1, state.currents) !== null;
 	const canGoForward = state.gameTree.navigate(state.currentNodeId, 1, state.currents) !== null;
 	const canGoLeft = previousBranchNodeId !== undefined;
 	const canGoRight = nextBranchNodeId !== undefined;
+	const canShiftToMain = useMemo(() => !state.gameTree.onMainLine(state.currentNodeId), [
+		state.gameTree,
+		state.currentNodeId,
+	]);
+	const [canShiftLeft, canShiftRight] = useMemo(() =>
+	{
+		let canShiftLeft = false;
+		let canShiftRight = false;
+		for (const node of state.gameTree.listNodesVertically(state.currentNodeId, -1, state.currents))
+		{
+			if (node.parentId === null)
+				break;
+
+			const siblings = state.gameTree.get(node.parentId)!.children;
+			if (siblings.length > 1)
+			{
+				canShiftLeft = siblings[0] !== node;
+				canShiftRight = siblings[siblings.length - 1] !== node;
+				break;
+			}
+		}
+		return [canShiftLeft, canShiftRight];
+	}, [state.gameTree, state.currents, state.currentNodeId]);
 
 	return {
 		gameTree: state.gameTree,
@@ -213,6 +246,9 @@ export function useGameTree()
 		goToPreviousBranch: canGoLeft ? goToPreviousBranch : undefined,
 		goToNextBranch: canGoRight ? goToNextBranch : undefined,
 		deleteMove: canGoBack ? deleteMove : undefined,
+		shiftToMain: canShiftToMain ? shiftToMain : undefined,
+		shiftLeft: canShiftLeft ? shiftLeft : undefined,
+		shiftRight: canShiftRight ? shiftRight : undefined,
 	};
 }
 
@@ -297,6 +333,8 @@ function reducer(state: State, action: Action): State
 			return makeMove(state, action.coord, action.boardStateCache);
 		case "deleteCurrentNode":
 			return deleteCurrentNode(state, action.boardStateCache);
+		case "shift":
+			return shift(state, action.direction);
 	}
 }
 
@@ -325,17 +363,7 @@ function navigate(state: State, steps: number): State
 
 function goToNode(state: State, nodeId: number): State
 {
-	const newCurrents = { ...state.currents };
-	for (const node of state.gameTree.listNodesVertically(nodeId, -1, newCurrents))
-	{
-		if (node.parentId !== null)
-			newCurrents[node.parentId] = node.id;
-	}
-	return {
-		gameTree: state.gameTree,
-		currents: newCurrents,
-		currentNodeId: nodeId,
-	};
+	return setCurrents({ ...state, currentNodeId: nodeId });
 }
 
 function makeMove(state: State, coord: Coord, boardStateCache: Map<number, BoardState>): State
@@ -381,6 +409,34 @@ function deleteCurrentNode(state: State, boardStateCache: Map<number, BoardState
 		currents: newCurrents,
 		currentNodeId: parentNodeId,
 	};
+}
+
+function shift(state: State, direction: "main" | "left" | "right"): State
+{
+	let gameTree = state.gameTree;
+	for (const node of state.gameTree.listNodesVertically(state.currentNodeId, -1, state.currents))
+	{
+		if (node.parentId === null || gameTree.get(node.parentId)!.children.length === 1)
+			continue;
+
+		gameTree = gameTree.mutate(draft => draft.shiftNode(node.id, direction));
+
+		if (direction !== "main")
+			break;
+	}
+
+	return setCurrents({ ...state, gameTree });
+}
+
+function setCurrents(state: State): State
+{
+	const newCurrents = { ...state.currents };
+	for (const node of state.gameTree.listNodesVertically(state.currentNodeId, -1, newCurrents))
+	{
+		if (node.parentId !== null)
+			newCurrents[node.parentId] = node.id;
+	}
+	return { ...state, currents: newCurrents };
 }
 
 function deleteCurrents(node: NodeObject, currents: Record<number, number>)
