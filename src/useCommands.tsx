@@ -15,6 +15,7 @@ async function cmd(text: string, accelerator: string): Promise<Command>
 		menuItem: await MenuItem.new({
 			text,
 			accelerator,
+			enabled: false,
 			action: () => command.action?.(),
 		}),
 	};

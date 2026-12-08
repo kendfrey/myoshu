@@ -64,63 +64,6 @@ export function useGameTree()
 
 	const [boardStateCache] = useState(() => new Map<number, BoardState>());
 
-	const loadSgf = useCallback((sgf: string) =>
-	{
-		const getId = (id => () => id++)(0);
-		const roots = parse(sgf, { getId });
-		if (roots.length === 0)
-			throw new Error("This SGF does not contain any games.");
-
-		boardStateCache.clear();
-		dispatch({ type: "load", gameTree: new GameTree({ root: roots[0], getId, merger }) });
-	}, [boardStateCache]);
-	const goToNode = useCallback((nodeId: number) => dispatch({ type: "goToNode", nodeId }), []);
-	const makeMove = useCallback(
-		(coord: Coord) => dispatch({ type: "makeMove", coord, boardStateCache }),
-		[boardStateCache],
-	);
-
-	const goToStart = useCallback(() => dispatch({ type: "goToNode", nodeId: state.gameTree.root.id }), [
-		state.gameTree.root.id,
-	]);
-	const goToPreviousMove = useCallback(() => dispatch({ type: "navigate", steps: -1 }), []);
-	const goToNextMove = useCallback(() => dispatch({ type: "navigate", steps: 1 }), []);
-	const goToEnd = useCallback(() => dispatch({ type: "navigate", steps: Infinity }), []);
-
-	const [previousBranchNodeId, nextBranchNodeId] = useMemo(() =>
-	{
-		const section = [...state.gameTree.getSection(state.gameTree.getLevel(state.currentNodeId)!)];
-		const index = section.findIndex(node => node.id === state.currentNodeId);
-		const previousBranchNodeId = index > 0 ? section[index - 1].id : undefined;
-		const nextBranchNodeId = index < section.length - 1 ? section[index + 1].id : undefined;
-		return [previousBranchNodeId, nextBranchNodeId];
-	}, [state.gameTree, state.currentNodeId]);
-	const goToPreviousBranch = useCallback(() =>
-	{
-		if (previousBranchNodeId !== undefined)
-			dispatch({ type: "goToNode", nodeId: previousBranchNodeId });
-	}, [previousBranchNodeId]);
-	const goToNextBranch = useCallback(() =>
-	{
-		if (nextBranchNodeId !== undefined)
-			dispatch({ type: "goToNode", nodeId: nextBranchNodeId });
-	}, [nextBranchNodeId]);
-
-	const deleteMove = useCallback(() =>
-	{
-		(async () =>
-		{
-			if (
-				state.currentNodeId !== state.gameTree.root.id
-				&& (state.gameTree.get(state.currentNodeId)!.children.length === 0
-					|| await confirm("Are you sure you want to delete this branch?", { kind: "warning" }))
-			)
-			{
-				dispatch({ type: "deleteCurrentNode", boardStateCache });
-			}
-		})();
-	}, [state, boardStateCache]);
-
 	const currentBoardContents = useMemo(() =>
 	{
 		const node = state.gameTree.get(state.currentNodeId)!;
@@ -193,6 +136,63 @@ export function useGameTree()
 		return contents;
 	}, [state, boardStateCache, currentBoardContents]);
 
+	const loadSgf = useCallback((sgf: string) =>
+	{
+		const getId = (id => () => id++)(0);
+		const roots = parse(sgf, { getId });
+		if (roots.length === 0)
+			throw new Error("This SGF does not contain any games.");
+
+		boardStateCache.clear();
+		dispatch({ type: "load", gameTree: new GameTree({ root: roots[0], getId, merger }) });
+	}, [boardStateCache]);
+	const goToNode = useCallback((nodeId: number) => dispatch({ type: "goToNode", nodeId }), []);
+	const makeMove = useCallback(
+		(coord: Coord) => dispatch({ type: "makeMove", coord, boardStateCache }),
+		[boardStateCache],
+	);
+
+	const goToStart = useCallback(() => dispatch({ type: "goToNode", nodeId: state.gameTree.root.id }), [
+		state.gameTree.root.id,
+	]);
+	const goToPreviousMove = useCallback(() => dispatch({ type: "navigate", steps: -1 }), []);
+	const goToNextMove = useCallback(() => dispatch({ type: "navigate", steps: 1 }), []);
+	const goToEnd = useCallback(() => dispatch({ type: "navigate", steps: Infinity }), []);
+
+	const [previousBranchNodeId, nextBranchNodeId] = useMemo(() =>
+	{
+		const section = [...state.gameTree.getSection(state.gameTree.getLevel(state.currentNodeId)!)];
+		const index = section.findIndex(node => node.id === state.currentNodeId);
+		const previousBranchNodeId = index > 0 ? section[index - 1].id : undefined;
+		const nextBranchNodeId = index < section.length - 1 ? section[index + 1].id : undefined;
+		return [previousBranchNodeId, nextBranchNodeId];
+	}, [state.gameTree, state.currentNodeId]);
+	const goToPreviousBranch = useCallback(() =>
+	{
+		if (previousBranchNodeId !== undefined)
+			dispatch({ type: "goToNode", nodeId: previousBranchNodeId });
+	}, [previousBranchNodeId]);
+	const goToNextBranch = useCallback(() =>
+	{
+		if (nextBranchNodeId !== undefined)
+			dispatch({ type: "goToNode", nodeId: nextBranchNodeId });
+	}, [nextBranchNodeId]);
+
+	const deleteMove = useCallback(() =>
+	{
+		(async () =>
+		{
+			if (
+				state.currentNodeId !== state.gameTree.root.id
+				&& (state.gameTree.get(state.currentNodeId)!.children.length === 0
+					|| await confirm("Are you sure you want to delete this branch?", { kind: "warning" }))
+			)
+			{
+				dispatch({ type: "deleteCurrentNode", boardStateCache });
+			}
+		})();
+	}, [state, boardStateCache]);
+
 	const canGoBack = state.gameTree.navigate(state.currentNodeId, -1, state.currents) !== null;
 	const canGoForward = state.gameTree.navigate(state.currentNodeId, 1, state.currents) !== null;
 	const canGoLeft = previousBranchNodeId !== undefined;
@@ -210,9 +210,9 @@ export function useGameTree()
 		goToPreviousMove: canGoBack ? goToPreviousMove : undefined,
 		goToNextMove: canGoForward ? goToNextMove : undefined,
 		goToEnd: canGoForward ? goToEnd : undefined,
-		deleteMove: canGoBack ? deleteMove : undefined,
 		goToPreviousBranch: canGoLeft ? goToPreviousBranch : undefined,
 		goToNextBranch: canGoRight ? goToNextBranch : undefined,
+		deleteMove: canGoBack ? deleteMove : undefined,
 	};
 }
 
