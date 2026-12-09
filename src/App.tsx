@@ -1,6 +1,6 @@
 import "./App.css";
 import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import GameTreeBrowser from "./GameTreeBrowser";
 import { useCommands } from "./useCommands";
 import { useGameTree } from "./useGameTree";
@@ -56,6 +56,8 @@ export default function App()
 			return enableAutoRender(canvasRef.current);
 	}, []);
 
+	const pass = useCallback(() => makeMove(undefined), [makeMove]);
+
 	useCommands({
 		goToStart,
 		goToPreviousMove,
@@ -63,6 +65,7 @@ export default function App()
 		goToEnd,
 		goToPreviousBranch,
 		goToNextBranch,
+		pass,
 		deleteMove,
 		shiftToMain,
 		shiftLeft,

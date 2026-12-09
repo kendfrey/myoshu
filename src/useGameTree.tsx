@@ -43,7 +43,7 @@ interface GoToNodeAction
 interface MakeMoveAction
 {
 	type: "makeMove";
-	coord: Coord;
+	coord: Coord | undefined;
 	boardStateCache: Map<number, BoardState>;
 }
 
@@ -154,7 +154,7 @@ export function useGameTree()
 	}, [boardStateCache]);
 	const goToNode = useCallback((nodeId: number) => dispatch({ type: "goToNode", nodeId }), []);
 	const makeMove = useCallback(
-		(coord: Coord) => dispatch({ type: "makeMove", coord, boardStateCache }),
+		(coord: Coord | undefined) => dispatch({ type: "makeMove", coord, boardStateCache }),
 		[boardStateCache],
 	);
 
@@ -366,17 +366,17 @@ function goToNode(state: State, nodeId: number): State
 	return setCurrents({ ...state, currentNodeId: nodeId });
 }
 
-function makeMove(state: State, coord: Coord, boardStateCache: Map<number, BoardState>): State
+function makeMove(state: State, coord: Coord | undefined, boardStateCache: Map<number, BoardState>): State
 {
 	const boardState = getBoardState(state.gameTree, state.currentNodeId, boardStateCache);
-	if (boardState.board.get(coord) !== EMPTY)
+	if (coord !== undefined && boardState.board.get(coord) !== EMPTY)
 		return state;
 
 	const newNodeId: { value: number | null } = { value: null }; // TypeScript CFA goes wrong if this isn't an object.
 	const newGameTree = state.gameTree.mutate(draft =>
 	{
 		newNodeId.value = draft.appendNode(state.currentNodeId, {
-			[boardState.toMove === WHITE ? "W" : "B"]: [stringifyVertex(coord)],
+			[boardState.toMove === WHITE ? "W" : "B"]: [coord !== undefined ? stringifyVertex(coord) : ""],
 		});
 	});
 
