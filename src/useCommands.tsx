@@ -1,4 +1,7 @@
 import { Menu, MenuItem } from "@tauri-apps/api/menu";
+import { getCurrentWindow, PhysicalSize } from "@tauri-apps/api/window";
+import { BaseDirectory, readTextFile } from "@tauri-apps/plugin-fs";
+import { filename } from "@tauri-apps/plugin-window-state";
 import { useEffect } from "react";
 
 interface Command
@@ -76,6 +79,21 @@ const menu = await Menu.new({
 });
 
 await menu.setAsAppMenu();
+
+// Workaround for https://github.com/tauri-apps/plugins-workspace/issues/2733
+try
+{
+	const window = getCurrentWindow();
+	if (!await window.isMaximized() && !await window.isFullscreen())
+	{
+		const savedSettings = JSON.parse(await readTextFile(await filename(), { baseDir: BaseDirectory.AppConfig }));
+		await window.setSize(new PhysicalSize(savedSettings[window.label].width, savedSettings[window.label].height));
+	}
+}
+catch (e)
+{
+	console.warn(e);
+}
 
 export function useCommands(handlers: { [key in keyof typeof commands]: (() => void) | undefined })
 {
