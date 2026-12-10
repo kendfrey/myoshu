@@ -1,4 +1,5 @@
 import "./App.css";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
 import { useCallback, useEffect, useRef, useState } from "react";
 import GameTreeBrowser from "./GameTreeBrowser";
@@ -12,6 +13,8 @@ export default function App()
 		currents,
 		currentNodeId,
 		getCurrentBoardContents,
+		shouldDiscardChanges,
+		newGame,
 		loadSgf,
 		goToNode,
 		makeMove,
@@ -29,6 +32,19 @@ export default function App()
 	} = useGameTree();
 
 	const [cursor, setCursor] = useState<Coord>();
+
+	useEffect(() =>
+	{
+		const unlisten = getCurrentWindow().onCloseRequested(async event =>
+		{
+			if (!(await shouldDiscardChanges()))
+				event.preventDefault();
+		});
+		return () =>
+		{
+			unlisten.then(unlistenFn => unlistenFn());
+		};
+	}, [shouldDiscardChanges]);
 
 	useEffect(() =>
 	{
@@ -60,6 +76,7 @@ export default function App()
 	const pass = useCallback(() => makeMove(undefined), [makeMove]);
 
 	useCommands({
+		newGame,
 		goToStart,
 		goToPreviousMove,
 		goToNextMove,
