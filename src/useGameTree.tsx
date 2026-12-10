@@ -3,7 +3,7 @@ import GameTree, { type NodeObject } from "@sabaki/immutable-gametree";
 import { parse, parseCompressedVertices, parseVertex, stringifyVertex } from "@sabaki/sgf";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import type { BoardContents, Coord } from "gomado";
-import { useCallback, useMemo, useReducer, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 const EMPTY = 0;
 const BLACK = 1;
@@ -24,61 +24,9 @@ interface BoardState
 	toMove: Player;
 }
 
-interface LoadAction
-{
-	type: "load";
-	gameTree: GameTree;
-}
-
-interface NavigateAction
-{
-	type: "navigate";
-	steps: number;
-}
-
-interface GoToNodeAction
-{
-	type: "goToNode";
-	nodeId: number;
-}
-
-interface MakeMoveAction
-{
-	type: "makeMove";
-	coord: Coord | undefined;
-	boardStateCache: Map<number, BoardState>;
-}
-
-interface TogglePlayerAction
-{
-	type: "togglePlayer";
-	boardStateCache: Map<number, BoardState>;
-}
-
-interface DeleteCurrentNodeAction
-{
-	type: "deleteCurrentNode";
-	boardStateCache: Map<number, BoardState>;
-}
-
-interface ShiftAction
-{
-	type: "shift";
-	direction: "main" | "left" | "right";
-}
-
-type Action =
-	| LoadAction
-	| NavigateAction
-	| GoToNodeAction
-	| MakeMoveAction
-	| TogglePlayerAction
-	| DeleteCurrentNodeAction
-	| ShiftAction;
-
 export function useGameTree()
 {
-	const [state, dispatch] = useReducer(reducer, undefined, () =>
+	const [state, setState] = useState(() =>
 	{
 		return load(new GameTree({ merger }));
 	});
@@ -165,20 +113,20 @@ export function useGameTree()
 			throw new Error("This SGF does not contain any games.");
 
 		boardStateCache.clear();
-		dispatch({ type: "load", gameTree: new GameTree({ root: roots[0], getId, merger }) });
+		setState(load(new GameTree({ root: roots[0], getId, merger })));
 	}, [boardStateCache]);
-	const goToNode = useCallback((nodeId: number) => dispatch({ type: "goToNode", nodeId }), []);
+	const goToNode = useCallback((nodeId: number) => setState(s => goToNodeImpl(s, nodeId)), []);
 	const makeMove = useCallback(
-		(coord: Coord | undefined) => dispatch({ type: "makeMove", coord, boardStateCache }),
+		(coord: Coord | undefined) => setState(s => makeMoveImpl(s, coord, boardStateCache)),
 		[boardStateCache],
 	);
 
-	const goToStart = useCallback(() => dispatch({ type: "goToNode", nodeId: state.gameTree.root.id }), [
+	const goToStart = useCallback(() => setState(s => goToNodeImpl(s, state.gameTree.root.id)), [
 		state.gameTree.root.id,
 	]);
-	const goToPreviousMove = useCallback(() => dispatch({ type: "navigate", steps: -1 }), []);
-	const goToNextMove = useCallback(() => dispatch({ type: "navigate", steps: 1 }), []);
-	const goToEnd = useCallback(() => dispatch({ type: "navigate", steps: Infinity }), []);
+	const goToPreviousMove = useCallback(() => setState(s => navigate(s, -1)), []);
+	const goToNextMove = useCallback(() => setState(s => navigate(s, 1)), []);
+	const goToEnd = useCallback(() => setState(s => navigate(s, Infinity)), []);
 
 	const [previousBranchNodeId, nextBranchNodeId] = useMemo(() =>
 	{
@@ -191,15 +139,15 @@ export function useGameTree()
 	const goToPreviousBranch = useCallback(() =>
 	{
 		if (previousBranchNodeId !== undefined)
-			dispatch({ type: "goToNode", nodeId: previousBranchNodeId });
+			setState(s => goToNodeImpl(s, previousBranchNodeId));
 	}, [previousBranchNodeId]);
 	const goToNextBranch = useCallback(() =>
 	{
 		if (nextBranchNodeId !== undefined)
-			dispatch({ type: "goToNode", nodeId: nextBranchNodeId });
+			setState(s => goToNodeImpl(s, nextBranchNodeId));
 	}, [nextBranchNodeId]);
 
-	const togglePlayer = useCallback(() => dispatch({ type: "togglePlayer", boardStateCache }), [boardStateCache]);
+	const togglePlayer = useCallback(() => setState(s => togglePlayerImpl(s, boardStateCache)), [boardStateCache]);
 	const deleteMove = useCallback(() =>
 	{
 		(async () =>
@@ -210,14 +158,14 @@ export function useGameTree()
 					|| await confirm("Are you sure you want to delete this branch?", { kind: "warning" }))
 			)
 			{
-				dispatch({ type: "deleteCurrentNode", boardStateCache });
+				setState(s => deleteCurrentNode(s, boardStateCache));
 			}
 		})();
 	}, [state, boardStateCache]);
 
-	const shiftToMain = useCallback(() => dispatch({ type: "shift", direction: "main" }), []);
-	const shiftLeft = useCallback(() => dispatch({ type: "shift", direction: "left" }), []);
-	const shiftRight = useCallback(() => dispatch({ type: "shift", direction: "right" }), []);
+	const shiftToMain = useCallback(() => setState(s => shift(s, "main")), []);
+	const shiftLeft = useCallback(() => setState(s => shift(s, "left")), []);
+	const shiftRight = useCallback(() => setState(s => shift(s, "right")), []);
 
 	const canGoBack = state.gameTree.navigate(state.currentNodeId, -1, state.currents) !== null;
 	const canGoForward = state.gameTree.navigate(state.currentNodeId, 1, state.currents) !== null;
@@ -336,27 +284,6 @@ function merger(node: NodeObject, data: NodeObject["data"]): NodeObject["data"] 
 	}
 }
 
-function reducer(state: State, action: Action): State
-{
-	switch (action.type)
-	{
-		case "load":
-			return load(action.gameTree);
-		case "navigate":
-			return navigate(state, action.steps);
-		case "goToNode":
-			return goToNode(state, action.nodeId);
-		case "makeMove":
-			return makeMove(state, action.coord, action.boardStateCache);
-		case "togglePlayer":
-			return togglePlayer(state, action.boardStateCache);
-		case "deleteCurrentNode":
-			return deleteCurrentNode(state, action.boardStateCache);
-		case "shift":
-			return shift(state, action.direction);
-	}
-}
-
 function load(gameTree: GameTree): State
 {
 	return {
@@ -380,12 +307,12 @@ function navigate(state: State, steps: number): State
 	return { ...state, currentNodeId: nodeId };
 }
 
-function goToNode(state: State, nodeId: number): State
+function goToNodeImpl(state: State, nodeId: number): State
 {
 	return setCurrents({ ...state, currentNodeId: nodeId });
 }
 
-function makeMove(state: State, coord: Coord | undefined, boardStateCache: Map<number, BoardState>): State
+function makeMoveImpl(state: State, coord: Coord | undefined, boardStateCache: Map<number, BoardState>): State
 {
 	const boardState = getBoardState(state.gameTree, state.currentNodeId, boardStateCache);
 	if (coord !== undefined && boardState.board.get(coord) !== EMPTY)
@@ -412,7 +339,7 @@ function makeMove(state: State, coord: Coord | undefined, boardStateCache: Map<n
 	};
 }
 
-function togglePlayer(state: State, boardStateCache: Map<number, BoardState>): State
+function togglePlayerImpl(state: State, boardStateCache: Map<number, BoardState>): State
 {
 	const node = state.gameTree.get(state.currentNodeId)!;
 	const oldValue = getBoardState(state.gameTree, state.currentNodeId, boardStateCache).toMove;
