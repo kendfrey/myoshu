@@ -1,7 +1,8 @@
 import Board from "@sabaki/go-board";
 import GameTree, { type NodeObject } from "@sabaki/immutable-gametree";
 import { parse, parseCompressedVertices, parseVertex, stringifyVertex } from "@sabaki/sgf";
-import { confirm } from "@tauri-apps/plugin-dialog";
+import { confirm, message, open } from "@tauri-apps/plugin-dialog";
+import { readTextFile } from "@tauri-apps/plugin-fs";
 import type { BoardContents, Coord } from "gomado";
 import { useCallback, useMemo, useState } from "react";
 
@@ -111,24 +112,59 @@ export function useGameTree()
 			!state.hasUnsavedChanges || await confirm("Do you want to discard unsaved changes?", { kind: "warning" }),
 		[state.hasUnsavedChanges],
 	);
-	const load = useCallback(async (gameTree: GameTree) =>
+	const load = useCallback(async (gameTree: GameTree, discard?: boolean) =>
 	{
-		if (await shouldDiscardChanges())
+		if (discard || await shouldDiscardChanges())
 		{
 			boardStateCache.clear();
 			setState(init(gameTree));
 		}
 	}, [shouldDiscardChanges, boardStateCache]);
 	const newGame = useCallback(() => load(newGameTree()), [load]);
-	const loadSgf = useCallback((sgf: string) =>
+	const loadSgf = useCallback((sgf: string, discard?: boolean) =>
 	{
-		const getId = (id => () => id++)(0);
-		const roots = parse(sgf, { getId });
-		if (roots.length === 0)
-			throw new Error("This SGF does not contain any games.");
+		try
+		{
+			const getId = (id => () => id++)(0);
+			const roots = parse(sgf, { getId });
+			if (roots.length === 0)
+				throw new Error("This SGF does not contain any games.");
 
-		load(new GameTree({ root: roots[0], getId, merger }));
+			load(new GameTree({ root: roots[0], getId, merger }), discard);
+		}
+		catch (e)
+		{
+			message("Could not load SGF.\n" + String(e), { kind: "error" });
+		}
 	}, [load]);
+	const loadFile = useCallback(
+		async (file: string, discard?: boolean) =>
+		{
+			try
+			{
+				loadSgf(await readTextFile(file), discard);
+			}
+			catch (e)
+			{
+				message("Could not load file.\n" + String(e), { kind: "error" });
+			}
+		},
+		[loadSgf],
+	);
+	const openFile = useCallback(async () =>
+	{
+		if (!await shouldDiscardChanges())
+			return;
+
+		const file = await open({
+			filters: [{ name: "SGF Files", extensions: ["sgf"] }, { name: "All Files", extensions: ["*"] }],
+		});
+
+		if (file === null)
+			return;
+
+		loadFile(file, true);
+	}, [shouldDiscardChanges, loadFile]);
 	const goToNode = useCallback((nodeId: number) => setState(s => goToNodeImpl(s, nodeId)), []);
 	const makeMove = useCallback(
 		(coord: Coord | undefined) => setState(s => makeMoveImpl(s, coord, boardStateCache)),
@@ -217,6 +253,8 @@ export function useGameTree()
 		shouldDiscardChanges,
 		newGame,
 		loadSgf,
+		loadFile,
+		openFile,
 		goToNode,
 		makeMove,
 		goToStart: canGoBack ? goToStart : undefined,

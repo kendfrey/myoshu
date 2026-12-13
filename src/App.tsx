@@ -1,7 +1,9 @@
 import "./App.css";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
+import { EventCallback } from "@tauri-apps/api/event";
+import { CloseRequestedEvent, DragDropEvent, getCurrentWindow } from "@tauri-apps/api/window";
 import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import GameTreeBrowser from "./GameTreeBrowser";
 import { useCommands } from "./useCommands";
 import { useGameTree } from "./useGameTree";
@@ -16,6 +18,8 @@ export default function App()
 		shouldDiscardChanges,
 		newGame,
 		loadSgf,
+		loadFile,
+		openFile,
 		goToNode,
 		makeMove,
 		goToStart,
@@ -33,31 +37,46 @@ export default function App()
 
 	const [cursor, setCursor] = useState<Coord>();
 
-	useEffect(() =>
+	const loadCli = useEffectEvent(async () =>
 	{
-		const unlisten = getCurrentWindow().onCloseRequested(async event =>
-		{
-			if (!(await shouldDiscardChanges()))
-				event.preventDefault();
-		});
-		return () =>
-		{
-			unlisten.then(unlistenFn => unlistenFn());
-		};
-	}, [shouldDiscardChanges]);
+		const file = await invoke<string | null>("get_cli_arg");
+		if (file)
+			loadFile(file);
+	});
+	useEffect(() => void loadCli(), []);
 
-	useEffect(() =>
+	const onCloseRequested = useEffectEvent(async (event: CloseRequestedEvent) =>
 	{
-		function onPaste(e: ClipboardEvent)
+		if (!await shouldDiscardChanges())
+			event.preventDefault();
+	});
+	useEffect(() => effect(getCurrentWindow().onCloseRequested(onCloseRequested)), []);
+
+	const onDragDropEvent: EventCallback<DragDropEvent> = useEffectEvent(async event =>
+	{
+		if (event.payload.type !== "drop")
+			return;
+
+		const file = event.payload.paths[0];
+		if (file)
+			loadFile(file);
+	});
+	useEffect(() => effect(getCurrentWindow().onDragDropEvent(onDragDropEvent)), []);
+
+	const onPaste = useEffectEvent(async (event: ClipboardEvent) =>
+	{
+		const pastedSgf = await event.clipboardData?.files[0]?.text() || event.clipboardData?.getData("text");
+		if (pastedSgf)
 		{
-			const pastedText = e.clipboardData?.getData("text");
-			if (pastedText)
-				loadSgf(pastedText);
+			event.preventDefault();
+			loadSgf(pastedSgf);
 		}
-
+	});
+	useEffect(() =>
+	{
 		window.addEventListener("paste", onPaste);
 		return () => window.removeEventListener("paste", onPaste);
-	}, [loadSgf]);
+	}, []);
 
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -77,6 +96,7 @@ export default function App()
 
 	useCommands({
 		newGame,
+		openFile,
 		goToStart,
 		goToPreviousMove,
 		goToNextMove,
@@ -133,4 +153,9 @@ export default function App()
 			</div>
 		</main>
 	);
+}
+
+function effect(unlisten: Promise<() => void>)
+{
+	return () => void unlisten.then(unlistenFn => unlistenFn());
 }
