@@ -1,8 +1,9 @@
 import Board from "@sabaki/go-board";
 import GameTree, { type NodeObject } from "@sabaki/immutable-gametree";
-import { parse, parseCompressedVertices, parseVertex, stringifyVertex } from "@sabaki/sgf";
-import { confirm, message, open } from "@tauri-apps/plugin-dialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
+import { parse, parseCompressedVertices, parseVertex, stringify, stringifyVertex } from "@sabaki/sgf";
+import { getVersion } from "@tauri-apps/api/app";
+import { confirm, message, open, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import type { BoardContents, Coord } from "gomado";
 import { useCallback, useMemo, useState } from "react";
 
@@ -12,9 +13,14 @@ const WHITE = -1;
 
 type Player = typeof BLACK | typeof WHITE;
 
+const AP = `Myoshu:${await getVersion()}`;
+
+const DIALOG_FILTERS = [{ name: "SGF Files", extensions: ["sgf"] }, { name: "All Files", extensions: ["*"] }];
+
 interface State
 {
 	gameTree: GameTree;
+	file: string | undefined;
 	hasUnsavedChanges: boolean;
 	currents: Record<number, number>;
 	currentNodeId: number;
@@ -30,7 +36,7 @@ export function useGameTree()
 {
 	const [state, setState] = useState(() =>
 	{
-		return init(newGameTree());
+		return init(newGameTree(), undefined);
 	});
 
 	const [boardStateCache] = useState(() => new Map<number, BoardState>());
@@ -112,16 +118,16 @@ export function useGameTree()
 			!state.hasUnsavedChanges || await confirm("Do you want to discard unsaved changes?", { kind: "warning" }),
 		[state.hasUnsavedChanges],
 	);
-	const load = useCallback(async (gameTree: GameTree, discard?: boolean) =>
+	const load = useCallback(async (gameTree: GameTree, file: string | undefined, discard?: boolean) =>
 	{
 		if (discard || await shouldDiscardChanges())
 		{
 			boardStateCache.clear();
-			setState(init(gameTree));
+			setState(init(gameTree, file));
 		}
 	}, [shouldDiscardChanges, boardStateCache]);
-	const newGame = useCallback(() => load(newGameTree()), [load]);
-	const loadSgf = useCallback((sgf: string, discard?: boolean) =>
+	const newGame = useCallback(() => load(newGameTree(), undefined), [load]);
+	const loadSgf = useCallback((sgf: string, file: string | undefined, discard?: boolean) =>
 	{
 		try
 		{
@@ -130,7 +136,14 @@ export function useGameTree()
 			if (roots.length === 0)
 				throw new Error("This SGF does not contain any games.");
 
-			load(new GameTree({ root: roots[0], getId, merger }), discard);
+			const gameTree = new GameTree({ root: roots[0], getId, merger });
+			// Workaround for https://github.com/SabakiHQ/sgf/issues/47
+			for (const node of gameTree.listNodes())
+			{
+				if (typeof node.id !== "number")
+					throw new Error("Parsed game tree is invalid.");
+			}
+			load(gameTree, file, discard);
 		}
 		catch (e)
 		{
@@ -142,7 +155,7 @@ export function useGameTree()
 		{
 			try
 			{
-				loadSgf(await readTextFile(file), discard);
+				loadSgf(await readTextFile(file), file, discard);
 			}
 			catch (e)
 			{
@@ -156,15 +169,36 @@ export function useGameTree()
 		if (!await shouldDiscardChanges())
 			return;
 
-		const file = await open({
-			filters: [{ name: "SGF Files", extensions: ["sgf"] }, { name: "All Files", extensions: ["*"] }],
-		});
+		const file = await open({ filters: DIALOG_FILTERS });
 
-		if (file === null)
+		if (!file)
 			return;
 
 		loadFile(file, true);
 	}, [shouldDiscardChanges, loadFile]);
+
+	const getSgf = useCallback(() => stringify([state.gameTree.root], { linebreak: "", indent: "" }), [state.gameTree]);
+	const saveFile = useCallback(async (saveAs: boolean = false) =>
+	{
+		const file = saveAs || !state.file
+			? await save({ filters: DIALOG_FILTERS, defaultPath: state.file })
+			: state.file;
+
+		if (!file)
+			return;
+
+		try
+		{
+			await writeTextFile(file, getSgf());
+			const originalHash = state.gameTree.getHash();
+			setState(s => ({ ...s, file, hasUnsavedChanges: s.gameTree.getHash() !== originalHash }));
+		}
+		catch (e)
+		{
+			message("Could not save file.\n" + String(e), { kind: "error" });
+		}
+	}, [state.gameTree, state.file, getSgf]);
+
 	const goToNode = useCallback((nodeId: number) => setState(s => goToNodeImpl(s, nodeId)), []);
 	const makeMove = useCallback(
 		(coord: Coord | undefined) => setState(s => makeMoveImpl(s, coord, boardStateCache)),
@@ -247,6 +281,7 @@ export function useGameTree()
 
 	return {
 		gameTree: state.gameTree,
+		file: state.file,
 		currents: state.currents,
 		currentNodeId: state.currentNodeId,
 		getCurrentBoardContents,
@@ -255,6 +290,8 @@ export function useGameTree()
 		loadSgf,
 		loadFile,
 		openFile,
+		getSgf,
+		saveFile,
 		goToNode,
 		makeMove,
 		goToStart: canGoBack ? goToStart : undefined,
@@ -340,13 +377,27 @@ function merger(node: NodeObject, data: NodeObject["data"]): NodeObject["data"] 
 
 function newGameTree(): GameTree
 {
-	return new GameTree({ merger });
+	return new GameTree({
+		merger,
+		root: {
+			id: 0,
+			data: {
+				GM: ["1"],
+				FF: ["4"],
+				CA: ["UTF-8"],
+				AP: [AP],
+			},
+			parentId: null,
+			children: [],
+		},
+	});
 }
 
-function init(gameTree: GameTree): State
+function init(gameTree: GameTree, file: string | undefined): State
 {
 	return {
 		gameTree,
+		file,
 		hasUnsavedChanges: false,
 		currents: {},
 		currentNodeId: gameTree.root.id,
@@ -379,7 +430,7 @@ function makeMoveImpl(state: State, coord: Coord | undefined, boardStateCache: M
 		return state;
 
 	const newNodeId: { value: number | null } = { value: null }; // TypeScript CFA goes wrong if this isn't an object.
-	const newGameTree = state.gameTree.mutate(draft =>
+	const newState = edit(state, draft =>
 	{
 		newNodeId.value = draft.appendNode(state.currentNodeId, {
 			[boardState.toMove === WHITE ? "W" : "B"]: [coord !== undefined ? stringifyVertex(coord) : ""],
@@ -389,15 +440,9 @@ function makeMoveImpl(state: State, coord: Coord | undefined, boardStateCache: M
 	if (newNodeId.value === null)
 		return state;
 
-	const newCurrents = { ...state.currents };
-	newCurrents[state.currentNodeId] = newNodeId.value;
-
-	return {
-		gameTree: newGameTree,
-		hasUnsavedChanges: true,
-		currents: newCurrents,
-		currentNodeId: newNodeId.value,
-	};
+	newState.currents[state.currentNodeId] = newNodeId.value;
+	newState.currentNodeId = newNodeId.value;
+	return newState;
 }
 
 function togglePlayerImpl(state: State, boardStateCache: Map<number, BoardState>): State
@@ -408,17 +453,14 @@ function togglePlayerImpl(state: State, boardStateCache: Map<number, BoardState>
 
 	if (node.data.PL?.[0])
 	{
-		const newGameTree = state.gameTree.mutate(draft => draft.removeProperty(state.currentNodeId, "PL"));
-		const newBoardState = getBoardState(newGameTree, state.currentNodeId, boardStateCache);
+		const newState = edit(state, draft => draft.removeProperty(state.currentNodeId, "PL"));
+		const newBoardState = getBoardState(newState.gameTree, newState.currentNodeId, boardStateCache);
 		deleteBoardState(node, boardStateCache);
 		if (newBoardState.toMove !== oldValue)
-			return { ...state, gameTree: newGameTree, hasUnsavedChanges: true };
+			return newState;
 	}
 
-	const newGameTree = state.gameTree.mutate(draft =>
-		draft.updateProperty(state.currentNodeId, "PL", [oldValue === WHITE ? "B" : "W"])
-	);
-	return { ...state, gameTree: newGameTree, hasUnsavedChanges: true };
+	return edit(state, draft => draft.updateProperty(state.currentNodeId, "PL", [oldValue === WHITE ? "B" : "W"]));
 }
 
 function deleteCurrentNode(state: State, boardStateCache: Map<number, BoardState>): State
@@ -428,33 +470,29 @@ function deleteCurrentNode(state: State, boardStateCache: Map<number, BoardState
 
 	const node = state.gameTree.get(state.currentNodeId)!;
 	const parentNodeId = state.gameTree.navigate(state.currentNodeId, -1, state.currents)!.id;
-	const newCurrents = { ...state.currents };
-	delete newCurrents[parentNodeId];
-	deleteCurrents(node, newCurrents);
+	const newState = edit(state, draft => draft.removeNode(state.currentNodeId));
+	delete newState.currents[parentNodeId];
+	deleteCurrents(node, newState.currents);
 	deleteBoardState(node, boardStateCache);
-	return {
-		gameTree: state.gameTree.mutate(draft => draft.removeNode(state.currentNodeId)),
-		hasUnsavedChanges: true,
-		currents: newCurrents,
-		currentNodeId: parentNodeId,
-	};
+	newState.currentNodeId = parentNodeId;
+	return newState;
 }
 
 function shift(state: State, direction: "main" | "left" | "right"): State
 {
-	let gameTree = state.gameTree;
-	for (const node of state.gameTree.listNodesVertically(state.currentNodeId, -1, state.currents))
+	return setCurrents(edit(state, draft =>
 	{
-		if (node.parentId === null || gameTree.get(node.parentId)!.children.length === 1)
-			continue;
+		for (const node of state.gameTree.listNodesVertically(state.currentNodeId, -1, state.currents))
+		{
+			if (node.parentId === null || state.gameTree.get(node.parentId)!.children.length === 1)
+				continue;
 
-		gameTree = gameTree.mutate(draft => draft.shiftNode(node.id, direction));
+			draft.shiftNode(node.id, direction);
 
-		if (direction !== "main")
-			break;
-	}
-
-	return setCurrents({ ...state, gameTree, hasUnsavedChanges: true });
+			if (direction !== "main")
+				break;
+		}
+	}));
 }
 
 function setCurrents(state: State): State
@@ -500,4 +538,20 @@ function doSetup(board: Board, node: NodeObject): Player | undefined
 		return WHITE;
 	else
 		return undefined;
+}
+
+function edit(state: State, mutator: (draft: GameTree.Draft) => void): State
+{
+	return {
+		gameTree: state.gameTree.mutate(draft =>
+		{
+			if (draft.root.data.AP?.[0] !== AP)
+				draft.updateProperty(draft.root.id, "AP", [AP]);
+			mutator(draft);
+		}),
+		file: state.file,
+		hasUnsavedChanges: true,
+		currents: { ...state.currents },
+		currentNodeId: state.currentNodeId,
+	};
 }

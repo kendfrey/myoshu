@@ -1,6 +1,7 @@
 import "./App.css";
 import { invoke } from "@tauri-apps/api/core";
 import { EventCallback } from "@tauri-apps/api/event";
+import { basename } from "@tauri-apps/api/path";
 import { CloseRequestedEvent, DragDropEvent, getCurrentWindow } from "@tauri-apps/api/window";
 import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -12,6 +13,7 @@ export default function App()
 {
 	const {
 		gameTree,
+		file,
 		currents,
 		currentNodeId,
 		getCurrentBoardContents,
@@ -20,6 +22,8 @@ export default function App()
 		loadSgf,
 		loadFile,
 		openFile,
+		getSgf,
+		saveFile,
 		goToNode,
 		makeMove,
 		goToStart,
@@ -36,6 +40,21 @@ export default function App()
 	} = useGameTree();
 
 	const [cursor, setCursor] = useState<Coord>();
+
+	useEffect(() =>
+	{
+		(async () =>
+		{
+			let title = "Myoshu";
+			const black = gameTree.root.data.PB?.[0];
+			const white = gameTree.root.data.PW?.[0];
+			if (black && white)
+				title = `${black} vs. ${white} - ${title}`;
+			if (file)
+				title = `${await basename(file)} - ${title}`;
+			getCurrentWindow().setTitle(title);
+		})();
+	}, [gameTree.root.data, file]);
 
 	const loadCli = useEffectEvent(async () =>
 	{
@@ -69,13 +88,24 @@ export default function App()
 		if (pastedSgf)
 		{
 			event.preventDefault();
-			loadSgf(pastedSgf);
+			loadSgf(pastedSgf, undefined);
 		}
 	});
 	useEffect(() =>
 	{
 		window.addEventListener("paste", onPaste);
 		return () => window.removeEventListener("paste", onPaste);
+	}, []);
+
+	const onCopy = useEffectEvent(async (event: ClipboardEvent) =>
+	{
+		event.preventDefault();
+		event.clipboardData?.setData("text", getSgf());
+	});
+	useEffect(() =>
+	{
+		window.addEventListener("copy", onCopy);
+		return () => window.removeEventListener("copy", onCopy);
 	}, []);
 
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -92,11 +122,14 @@ export default function App()
 			return enableAutoRender(canvasRef.current);
 	}, []);
 
+	const saveAs = useCallback(() => saveFile(true), [saveFile]);
 	const pass = useCallback(() => makeMove(undefined), [makeMove]);
 
 	useCommands({
 		newGame,
 		openFile,
+		saveFile,
+		saveAs,
 		goToStart,
 		goToPreviousMove,
 		goToNextMove,

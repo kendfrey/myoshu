@@ -28,6 +28,8 @@ async function cmd(text: string, accelerator?: string): Promise<Command>
 const commands = {
 	newGame: await cmd("New", "CmdOrCtrl+N"),
 	openFile: await cmd("Open...", "CmdOrCtrl+O"),
+	saveFile: await cmd("Save", "CmdOrCtrl+S"),
+	saveAs: await cmd("Save As...", "CmdOrCtrl+Shift+S"),
 	goToStart: await cmd("Go To Start", "Home"),
 	goToPreviousMove: await cmd("Go To Previous Move", "ArrowUp"),
 	goToNextMove: await cmd("Go To Next Move", "ArrowDown"),
@@ -55,9 +57,9 @@ const menu = await Menu.new({
 				commands.openFile.menuItem,
 				{ text: "Paste SGF", item: "Paste" },
 				{ item: "Separator" },
-				{ text: "Save (TODO)", accelerator: "CmdOrCtrl+S" },
-				{ text: "Save As... (TODO)", accelerator: "CmdOrCtrl+Shift+S" },
-				{ text: "Copy SGF (TODO)", item: "Copy" },
+				commands.saveFile.menuItem,
+				commands.saveAs.menuItem,
+				{ text: "Copy SGF", item: "Copy" },
 			],
 		},
 		{
