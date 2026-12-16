@@ -21,7 +21,7 @@ interface State
 {
 	gameTree: GameTree;
 	file: string | undefined;
-	hasUnsavedChanges: boolean;
+	lastSavedHash: string;
 	currents: Record<number, number>;
 	currentNodeId: number;
 }
@@ -115,8 +115,9 @@ export function useGameTree()
 
 	const shouldDiscardChanges = useCallback(
 		async () =>
-			!state.hasUnsavedChanges || await confirm("Do you want to discard unsaved changes?", { kind: "warning" }),
-		[state.hasUnsavedChanges],
+			state.gameTree.getHash() === state.lastSavedHash
+			|| await confirm("Do you want to discard unsaved changes?", { kind: "warning" }),
+		[state.gameTree, state.lastSavedHash],
 	);
 	const load = useCallback(async (gameTree: GameTree, file: string | undefined, discard?: boolean) =>
 	{
@@ -190,8 +191,8 @@ export function useGameTree()
 		try
 		{
 			await writeTextFile(file, getSgf());
-			const originalHash = state.gameTree.getHash();
-			setState(s => ({ ...s, file, hasUnsavedChanges: s.gameTree.getHash() !== originalHash }));
+			const savedHash = state.gameTree.getHash();
+			setState(s => ({ ...s, file, lastSavedHash: savedHash }));
 		}
 		catch (e)
 		{
@@ -398,7 +399,7 @@ function init(gameTree: GameTree, file: string | undefined): State
 	return {
 		gameTree,
 		file,
-		hasUnsavedChanges: false,
+		lastSavedHash: gameTree.getHash(),
 		currents: {},
 		currentNodeId: gameTree.root.id,
 	};
@@ -550,7 +551,7 @@ function edit(state: State, mutator: (draft: GameTree.Draft) => void): State
 			mutator(draft);
 		}),
 		file: state.file,
-		hasUnsavedChanges: true,
+		lastSavedHash: state.lastSavedHash,
 		currents: { ...state.currents },
 		currentNodeId: state.currentNodeId,
 	};
