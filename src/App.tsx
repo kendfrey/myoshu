@@ -122,6 +122,20 @@ export default function App()
 			return enableAutoRender(canvasRef.current);
 	}, []);
 
+	const subboardCanvasRef = useRef<HTMLCanvasElement>(null);
+
+	useEffect(() =>
+	{
+		if (subboardCanvasRef.current)
+			drawBoard(subboardCanvasRef.current, getCurrentBoardContents(undefined), { coordsLocation: "none" });
+	}, [getCurrentBoardContents]);
+
+	useEffect(() =>
+	{
+		if (subboardCanvasRef.current)
+			return enableAutoRender(subboardCanvasRef.current);
+	}, []);
+
 	const saveAs = useCallback(() => saveFile(true), [saveFile]);
 	const pass = useCallback(() => makeMove(undefined), [makeMove]);
 
@@ -145,10 +159,10 @@ export default function App()
 	});
 
 	return (
-		<main style={{ display: "flex", alignItems: "stretch", height: "100vh" }}>
+		<main className="flex-row" style={{ height: "100vh" }}>
 			<canvas
 				ref={canvasRef}
-				style={{ flex: "0 1 100vh", minWidth: 0 }}
+				style={{ flex: "3", maxWidth: "100vh" }}
 				onMouseMove={e => setCursor(hitTest(e.currentTarget, e))}
 				onMouseLeave={() => setCursor(undefined)}
 				onClick={e =>
@@ -165,23 +179,28 @@ export default function App()
 						goToPreviousMove?.();
 				}}
 			></canvas>
-			<div
-				style={{
-					flex: "1 0",
-					minWidth: "10rem",
-					display: "grid",
-					gridTemplateAreas: `"subboard game-tree"`,
-					gridTemplateColumns: "1fr fit-content(16rem)",
-				}}
-			>
-				<div style={{ gridArea: "subboard" }}>Hello, World!</div>
-				<div style={{ gridArea: "game-tree", overflowX: "auto", overflowY: "scroll" }}>
-					<GameTreeBrowser
-						gameTree={gameTree}
-						currents={currents}
-						currentNodeId={currentNodeId}
-						setCurrentNodeId={goToNode}
-					/>
+			<div style={{ width: "4rem", backgroundColor: "maroon" }}>
+				TODO: eval bar
+			</div>
+			<div className="flex-column" style={{ flex: "2" }}>
+				<div className="flex-row" style={{ flex: "4" }}>
+					<div className="flex-column" style={{ flex: "1" }}>
+						<div style={{ flex: "1", backgroundColor: "blue" }}>
+							TODO: info panel
+						</div>
+						<canvas ref={subboardCanvasRef} style={{ aspectRatio: "1 / 1", maxWidth: "40vh" }}></canvas>
+					</div>
+					<div style={{ flex: "1", maxWidth: "max-content", overflowX: "auto", overflowY: "scroll" }}>
+						<GameTreeBrowser
+							gameTree={gameTree}
+							currents={currents}
+							currentNodeId={currentNodeId}
+							setCurrentNodeId={goToNode}
+						/>
+					</div>
+				</div>
+				<div style={{ flex: "1", backgroundColor: "green" }}>
+					TODO: history graph
 				</div>
 			</div>
 		</main>

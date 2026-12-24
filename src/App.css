@@ -8,3 +8,20 @@
 body {
 	margin: 0;
 }
+
+.flex-row, .flex-column {
+	display: flex;
+
+	& > * {
+		min-width: 0;
+		min-height: 0;
+	}
+}
+
+.flex-row {
+	flex-direction: row;
+}
+
+.flex-column {
+	flex-direction: column;
+}
