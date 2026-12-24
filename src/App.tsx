@@ -188,7 +188,10 @@ export default function App()
 						<div style={{ flex: "1", backgroundColor: "blue" }}>
 							TODO: info panel
 						</div>
-						<canvas ref={subboardCanvasRef} style={{ aspectRatio: "1 / 1", maxWidth: "40vh" }}></canvas>
+						<canvas
+							ref={subboardCanvasRef}
+							style={{ aspectRatio: "1 / 1", width: "round(down, min(100%, 40vh), 1px)" }}
+						></canvas>
 					</div>
 					<div style={{ flex: "1", maxWidth: "max-content", overflowX: "auto", overflowY: "scroll" }}>
 						<GameTreeBrowser

@@ -9,6 +9,10 @@ body {
 	margin: 0;
 }
 
+canvas {
+	display: block;
+}
+
 .flex-row, .flex-column {
 	display: flex;
 
