@@ -7,7 +7,7 @@ import { Coord, drawBoard, enableAutoRender, hitTest } from "gomado";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import GameTreeBrowser from "./GameTreeBrowser";
 import { useCommands } from "./useCommands";
-import { useGameTree } from "./useGameTree";
+import { BLACK, useGameTree, WHITE } from "./useGameTree";
 
 export default function App()
 {
@@ -16,6 +16,10 @@ export default function App()
 		file,
 		currents,
 		currentNodeId,
+		blackCaptures,
+		whiteCaptures,
+		moveNumber,
+		toMove,
 		getCurrentBoardContents,
 		shouldDiscardChanges,
 		newGame,
@@ -39,6 +43,9 @@ export default function App()
 		shiftRight,
 	} = useGameTree();
 
+	const rootNodeData = gameTree.root.data;
+	const currentNodeData = gameTree.get(currentNodeId)!.data;
+
 	const [cursor, setCursor] = useState<Coord>();
 
 	useEffect(() =>
@@ -46,15 +53,15 @@ export default function App()
 		(async () =>
 		{
 			let title = "Myoshu";
-			const black = gameTree.root.data.PB?.[0];
-			const white = gameTree.root.data.PW?.[0];
+			const black = rootNodeData.PB?.[0];
+			const white = rootNodeData.PW?.[0];
 			if (black && white)
 				title = `${black} vs. ${white} - ${title}`;
 			if (file)
 				title = `${await basename(file)} - ${title}`;
 			getCurrentWindow().setTitle(title);
 		})();
-	}, [gameTree.root.data, file]);
+	}, [rootNodeData, file]);
 
 	const loadCli = useEffectEvent(async () =>
 	{
@@ -97,8 +104,11 @@ export default function App()
 		return () => window.removeEventListener("paste", onPaste);
 	}, []);
 
-	const onCopy = useEffectEvent(async (event: ClipboardEvent) =>
+	const onCopy = useEffectEvent((event: ClipboardEvent) =>
 	{
+		if (window.getSelection()?.isCollapsed === false)
+			return;
+
 		event.preventDefault();
 		event.clipboardData?.setData("text", getSgf());
 	});
@@ -135,6 +145,21 @@ export default function App()
 		if (subboardCanvasRef.current)
 			return enableAutoRender(subboardCanvasRef.current);
 	}, []);
+
+	const blackStoneCanvasRef = useRef<HTMLCanvasElement>(null);
+	const whiteStoneCanvasRef = useRef<HTMLCanvasElement>(null);
+
+	useEffect(() =>
+	{
+		if (blackStoneCanvasRef.current)
+			drawPlayerIndicator(blackStoneCanvasRef.current, "black", blackCaptures);
+	}, [blackCaptures]);
+
+	useEffect(() =>
+	{
+		if (whiteStoneCanvasRef.current)
+			drawPlayerIndicator(whiteStoneCanvasRef.current, "white", whiteCaptures);
+	}, [whiteCaptures]);
 
 	const saveAs = useCallback(() => saveFile(true), [saveFile]);
 	const pass = useCallback(() => makeMove(undefined), [makeMove]);
@@ -185,8 +210,26 @@ export default function App()
 			<div className="flex-column" style={{ flex: "2" }}>
 				<div className="flex-row" style={{ flex: "4" }}>
 					<div className="flex-column" style={{ flex: "1" }}>
-						<div style={{ flex: "1", backgroundColor: "blue" }}>
-							TODO: info panel
+						<div id="info-panel" className="flex-column">
+							<div className="flex-row player-info">
+								<canvas ref={blackStoneCanvasRef}></canvas>
+								<span className={toMove === BLACK ? "to-move" : ""}>
+									{rootNodeData.PB?.[0] ?? "Black"}
+								</span>
+							</div>
+							<div className="flex-row player-info">
+								<canvas ref={whiteStoneCanvasRef}></canvas>
+								<span className={toMove === WHITE ? "to-move" : ""}>
+									{rootNodeData.PW?.[0] ?? "White"}
+								</span>
+							</div>
+							<span>
+								Move {moveNumber}
+								{(currentNodeData.B?.[0] ?? currentNodeData.W?.[0]) === "" ? " (pass)" : ""}
+							</span>
+							{currentNodeData?.C?.[0] && (
+								<span style={{ marginTop: "auto" }}>{currentNodeData.C[0]}</span>
+							)}
 						</div>
 						<canvas
 							ref={subboardCanvasRef}
@@ -213,4 +256,14 @@ export default function App()
 function effect(unlisten: Promise<() => void>)
 {
 	return () => void unlisten.then(unlistenFn => unlistenFn());
+}
+
+function drawPlayerIndicator(canvas: HTMLCanvasElement, colour: string, captures: number)
+{
+	const labels: [Coord, string][] = captures > 0 ? [[[0, 0], String(captures)]] : [];
+	drawBoard(
+		canvas,
+		{ width: 1, height: 1, stones: [[[0, 0], colour]], labels },
+		{ backgroundColour: "transparent", woodColour: null, coordsLocation: "none", shadows: false },
+	);
 }

@@ -1,8 +1,11 @@
 :root {
+	overflow: hidden;
 	background-color: light-dark(#ffffff, #1f1f1f);
 	color: light-dark(#000000, #dfdfdf);
 	color-scheme: light dark;
+	font-family: system-ui, Arial, Helvetica, sans-serif;
 	user-select: none;
+	--gap: 0.5rem;
 }
 
 body {
@@ -28,4 +31,40 @@ canvas {
 
 .flex-column {
 	flex-direction: column;
+}
+
+#info-panel {
+	flex: 1;
+	padding: var(--gap);
+	overflow: hidden;
+	gap: var(--gap);
+	user-select: text;
+
+	& > * {
+		flex-shrink: 0;
+	}
+
+	& span {
+		font-size: large;
+	}
+
+	& .player-info {
+		gap: var(--gap);
+
+		& canvas {
+			--stone-size: 2rem;
+			width: var(--stone-size);
+			min-width: var(--stone-size);
+			height: var(--stone-size);
+			min-height: var(--stone-size);
+		}
+
+		& span {
+			align-self: center;
+
+			&.to-move {
+				text-decoration: underline;
+			}
+		}
+	}
 }

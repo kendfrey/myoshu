@@ -7,11 +7,11 @@ import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import type { BoardContents, Coord } from "gomado";
 import { useCallback, useMemo, useState } from "react";
 
-const EMPTY = 0;
-const BLACK = 1;
-const WHITE = -1;
+export const EMPTY = 0;
+export const BLACK = 1;
+export const WHITE = -1;
 
-type Player = typeof BLACK | typeof WHITE;
+export type Player = typeof BLACK | typeof WHITE;
 
 const AP = `Myoshu:${await getVersion()}`;
 
@@ -29,6 +29,7 @@ interface State
 interface BoardState
 {
 	board: Board;
+	moveNumber: number;
 	toMove: Player;
 }
 
@@ -41,10 +42,12 @@ export function useGameTree()
 
 	const [boardStateCache] = useState(() => new Map<number, BoardState>());
 
+	const currentBoardState = getBoardState(state.gameTree, state.currentNodeId, boardStateCache);
+
 	const currentBoardContents = useMemo(() =>
 	{
 		const node = state.gameTree.get(state.currentNodeId)!;
-		const board = getBoardState(state.gameTree, state.currentNodeId, boardStateCache).board;
+		const board = currentBoardState.board;
 		const contents: BoardContents = {
 			width: board.width,
 			height: board.height,
@@ -101,17 +104,16 @@ export function useGameTree()
 		contents.labels = [...circles, ...crosses, ...squares, ...triangles, ...labels];
 
 		return contents;
-	}, [state, boardStateCache]);
+	}, [state, currentBoardState]);
 
 	const getCurrentBoardContents = useCallback((cursor: Coord | undefined) =>
 	{
 		let contents = currentBoardContents;
-		const boardState = getBoardState(state.gameTree, state.currentNodeId, boardStateCache);
-		if (cursor && boardState.board.get(cursor) === EMPTY)
-			contents = { ...contents, cursor: [cursor, boardState.toMove === WHITE ? "white" : "black"] };
+		if (cursor && currentBoardState.board.get(cursor) === EMPTY)
+			contents = { ...contents, cursor: [cursor, currentBoardState.toMove === WHITE ? "white" : "black"] };
 
 		return contents;
-	}, [state, boardStateCache, currentBoardContents]);
+	}, [currentBoardState, currentBoardContents]);
 
 	const shouldDiscardChanges = useCallback(
 		async () =>
@@ -285,6 +287,10 @@ export function useGameTree()
 		file: state.file,
 		currents: state.currents,
 		currentNodeId: state.currentNodeId,
+		blackCaptures: currentBoardState.board.getCaptures(BLACK),
+		whiteCaptures: currentBoardState.board.getCaptures(WHITE),
+		moveNumber: currentBoardState.moveNumber,
+		toMove: currentBoardState.toMove,
 		getCurrentBoardContents,
 		shouldDiscardChanges,
 		newGame,
@@ -318,12 +324,13 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 		{
 			const board = Board.fromDimensions(...sgfToDimensions(node.data.SZ?.[0]));
 			const toMove = doSetup(board, node) ?? BLACK;
-			boardStateCache.set(node.id, { board, toMove });
+			boardStateCache.set(node.id, { board, moveNumber: 0, toMove });
 		}
 		else
 		{
 			const parentBoardState = getBoardState(gameTree, node.parentId, boardStateCache);
 			let board = parentBoardState.board.clone();
+			let moveNumber = parentBoardState.moveNumber;
 			let toMove = doSetup(board, node);
 
 			if (node.data.B?.[0] !== undefined)
@@ -333,6 +340,7 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 					const vertex = parseVertex(node.data.B[0]);
 					board = board.makeMove(BLACK, vertex);
 				}
+				moveNumber++;
 				toMove ??= WHITE;
 			}
 			else if (node.data.W?.[0] !== undefined)
@@ -342,11 +350,12 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 					const vertex = parseVertex(node.data.W[0]);
 					board = board.makeMove(WHITE, vertex);
 				}
+				moveNumber++;
 				toMove ??= BLACK;
 			}
 
 			toMove ??= parentBoardState.toMove;
-			boardStateCache.set(node.id, { board, toMove });
+			boardStateCache.set(node.id, { board, moveNumber, toMove });
 		}
 	}
 
