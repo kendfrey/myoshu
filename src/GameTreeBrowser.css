@@ -43,6 +43,9 @@
 			.bm & {
 				background-color: light-dark(oklch(0.6 0.2 20), oklch(0.8 0.2 20));
 			}
+			.ho & {
+				border: 2px solid light-dark(oklch(0.6 0.2 320), oklch(0.8 0.2 320));
+			}
 		}
 	}
 

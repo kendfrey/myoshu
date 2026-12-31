@@ -184,7 +184,17 @@ export default function App()
 	});
 
 	return (
-		<main className="flex-row" style={{ height: "100vh" }}>
+		<main
+			className="flex-row"
+			style={{ height: "100vh" }}
+			onWheel={e =>
+			{
+				if (e.deltaY > 0)
+					goToNextMove?.();
+				else if (e.deltaY < 0)
+					goToPreviousMove?.();
+			}}
+		>
 			<canvas
 				ref={canvasRef}
 				style={{ flex: "3", maxWidth: "100vh" }}
@@ -195,13 +205,6 @@ export default function App()
 					const coord = hitTest(e.currentTarget, e);
 					if (coord !== undefined)
 						makeMove(coord);
-				}}
-				onWheel={e =>
-				{
-					if (e.deltaY > 0)
-						goToNextMove?.();
-					else if (e.deltaY < 0)
-						goToPreviousMove?.();
 				}}
 			></canvas>
 			<div style={{ width: "4rem", backgroundColor: "maroon" }}>
@@ -236,7 +239,10 @@ export default function App()
 							style={{ aspectRatio: "1 / 1", width: "round(down, min(100%, 40vh), 1px)" }}
 						></canvas>
 					</div>
-					<div style={{ flex: "1", maxWidth: "max-content", overflowX: "auto", overflowY: "scroll" }}>
+					<div
+						style={{ flex: "1", maxWidth: "max-content", overflowX: "auto", overflowY: "scroll" }}
+						onWheel={e => e.stopPropagation()}
+					>
 						<GameTreeBrowser
 							gameTree={gameTree}
 							currents={currents}

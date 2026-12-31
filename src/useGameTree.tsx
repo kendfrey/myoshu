@@ -323,15 +323,18 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 		if (node.parentId === null)
 		{
 			const board = Board.fromDimensions(...sgfToDimensions(node.data.SZ?.[0]));
-			const toMove = doSetup(board, node) ?? BLACK;
-			boardStateCache.set(node.id, { board, moveNumber: 0, toMove });
+			doSetup(board, node);
+			const moveNumber = getMoveNumber(node) ?? 0;
+			const toMove = getToMove(node) ?? BLACK;
+			boardStateCache.set(node.id, { board, moveNumber, toMove });
 		}
 		else
 		{
 			const parentBoardState = getBoardState(gameTree, node.parentId, boardStateCache);
 			let board = parentBoardState.board.clone();
+			doSetup(board, node);
 			let moveNumber = parentBoardState.moveNumber;
-			let toMove = doSetup(board, node);
+			let toMove = parentBoardState.toMove;
 
 			if (node.data.B?.[0] !== undefined)
 			{
@@ -341,7 +344,7 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 					board = board.makeMove(BLACK, vertex);
 				}
 				moveNumber++;
-				toMove ??= WHITE;
+				toMove = WHITE;
 			}
 			else if (node.data.W?.[0] !== undefined)
 			{
@@ -351,10 +354,11 @@ function getBoardState(gameTree: GameTree, nodeId: number, boardStateCache: Map<
 					board = board.makeMove(WHITE, vertex);
 				}
 				moveNumber++;
-				toMove ??= BLACK;
+				toMove = BLACK;
 			}
 
-			toMove ??= parentBoardState.toMove;
+			moveNumber = getMoveNumber(node) ?? moveNumber;
+			toMove = getToMove(node) ?? toMove;
 			boardStateCache.set(node.id, { board, moveNumber, toMove });
 		}
 	}
@@ -533,7 +537,7 @@ function sgfToDimensions(sz: string | undefined): [number, number]
 	return [width, height ?? width];
 }
 
-function doSetup(board: Board, node: NodeObject): Player | undefined
+function doSetup(board: Board, node: NodeObject)
 {
 	for (const vertex of node.data.AE?.flatMap(parseCompressedVertices) ?? [])
 		board.set(vertex, EMPTY);
@@ -541,7 +545,15 @@ function doSetup(board: Board, node: NodeObject): Player | undefined
 		board.set(vertex, BLACK);
 	for (const vertex of node.data.AW?.flatMap(parseCompressedVertices) ?? [])
 		board.set(vertex, WHITE);
+}
 
+function getMoveNumber(node: NodeObject): number | undefined
+{
+	return node.data.MN?.[0] !== undefined ? Number(node.data.MN[0]) : undefined;
+}
+
+function getToMove(node: NodeObject): Player | undefined
+{
 	if (node.data.PL?.[0])
 		return node.data.PL[0] === "W" ? WHITE : BLACK;
 	else if (node.data.HA !== undefined)

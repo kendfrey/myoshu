@@ -52,6 +52,9 @@ export default function GameTreeBrowser(
 			else if ("BM" in node.data)
 				className += " bm";
 
+			if ("HO" in node.data)
+				className += " ho";
+
 			(currentLine ? renderedNodes : renderedDimmedNodes).push(
 				<div
 					key={node.id}

@@ -8,6 +8,10 @@
 	--gap: 0.5rem;
 }
 
+* {
+	box-sizing: border-box;
+}
+
 body {
 	margin: 0;
 }
